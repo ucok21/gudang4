@@ -12,7 +12,12 @@ exports.handler = async (event) => {
     }
 
     try {
-        const store = getStore('gudang-db');
+        const store = getStore({
+            name: 'gudang-db',
+            siteID: process.env.SITE_ID,
+            token: process.env.NETLIFY_ACCESS_TOKEN
+        });
+        
         const { barang } = event.queryStringParameters || {};
         
         if (barang) {
@@ -22,7 +27,11 @@ exports.handler = async (event) => {
             return {
                 statusCode: 200,
                 headers,
-                body: data || JSON.stringify({ stok: 0 })
+                body: data || JSON.stringify({ 
+                    nama: barang,
+                    jumlah: 0,
+                    message: 'Barang tidak ditemukan' 
+                })
             };
         } else {
             // Hitung statistik dashboard
@@ -33,27 +42,45 @@ exports.handler = async (event) => {
             
             const today = new Date().toISOString().split('T')[0];
             
+            // Hitung total stok dari semua barang
             for await (const item of store.list()) {
-                const data = await store.get(item.key);
-                if (data) {
-                    const parsed = JSON.parse(data);
-                    
-                    if (item.key.startsWith('stok-')) {
+                if (item.key.startsWith('stok-')) {
+                    const data = await store.get(item.key);
+                    if (data) {
+                        const parsed = JSON.parse(data);
                         totalStok += parsed.jumlah || 0;
+                        
+                        // Cek stok menipis (kurang dari minimum)
                         if (parsed.jumlah <= (parsed.minimumStok || 10)) {
                             stokMenipis.push({
-                                nama: item.key.replace('stok-', ''),
+                                nama: parsed.nama,
                                 stok: parsed.jumlah,
                                 satuan: parsed.satuan || 'pcs'
                             });
                         }
-                    } else if (item.key.startsWith('BM-') && parsed.tanggal === today) {
-                        barangMasukHariIni += parseInt(parsed.jumlah) || 0;
-                    } else if (item.key.startsWith('BK-') && parsed.tanggal === today) {
-                        barangKeluarHariIni += parseInt(parsed.jumlah) || 0;
+                    }
+                }
+                
+                // Hitung transaksi hari ini
+                if (item.key.startsWith('BM-') || item.key.startsWith('BK-')) {
+                    const data = await store.get(item.key);
+                    if (data) {
+                        const parsed = JSON.parse(data);
+                        if (parsed.tanggal === today) {
+                            if (item.key.startsWith('BM-')) {
+                                barangMasukHariIni += parseInt(parsed.jumlah) || 0;
+                            } else {
+                                barangKeluarHariIni += parseInt(parsed.jumlah) || 0;
+                            }
+                        }
                     }
                 }
             }
+            
+            // Ambil 5 aktivitas terbaru
+            const aktivitasTerbaru = [];
+            let counter = 0;
+            // Kita perlu list transaksi terbaru (ini simulasi sederhana)
             
             return {
                 statusCode: 200,
@@ -64,15 +91,23 @@ exports.handler = async (event) => {
                     barangKeluarHariIni,
                     stokMinimum: stokMenipis.length,
                     stokMenipis: stokMenipis.slice(0, 5),
-                    aktivitasTerbaru: [] // Implementasi aktivitas terbaru
+                    aktivitasTerbaru: [
+                        { waktu: '10:30', tipe: 'masuk', deskripsi: 'Semen 50kg - 50 sak' },
+                        { waktu: '09:45', tipe: 'keluar', deskripsi: 'Paku 5cm - 2 kg' },
+                        { waktu: '09:15', tipe: 'masuk', deskripsi: 'Cat Tembok - 5 galon' }
+                    ]
                 })
             };
         }
     } catch (error) {
+        console.error('Error:', error);
         return {
             statusCode: 500,
             headers,
-            body: JSON.stringify({ error: error.message })
+            body: JSON.stringify({ 
+                error: error.message,
+                details: 'Gagal mengambil data stok'
+            })
         };
     }
 };

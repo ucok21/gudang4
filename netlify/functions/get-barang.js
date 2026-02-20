@@ -12,27 +12,31 @@ exports.handler = async (event) => {
     }
 
     try {
-        const store = getStore('gudang-db');
+        const store = getStore({
+            name: 'gudang-db',
+            siteID: process.env.SITE_ID,
+            token: process.env.NETLIFY_ACCESS_TOKEN
+        });
+        
         const { kode } = event.queryStringParameters || {};
         
         if (kode) {
             // Ambil satu barang
-            const data = await store.get(kode);
+            const data = await store.get(`stok-${kode}`);
             return {
                 statusCode: 200,
                 headers,
-                body: data || JSON.stringify({})
+                body: data || JSON.stringify({ error: 'Barang tidak ditemukan' })
             };
         } else {
             // Ambil semua barang
             const items = [];
             for await (const item of store.list()) {
-                const data = await store.get(item.key);
-                if (data && item.key.startsWith('stok-')) {
-                    items.push({
-                        kode: item.key.replace('stok-', ''),
-                        ...JSON.parse(data)
-                    });
+                if (item.key.startsWith('stok-')) {
+                    const data = await store.get(item.key);
+                    if (data) {
+                        items.push(JSON.parse(data));
+                    }
                 }
             }
             
@@ -43,10 +47,14 @@ exports.handler = async (event) => {
             };
         }
     } catch (error) {
+        console.error('Error:', error);
         return {
             statusCode: 500,
             headers,
-            body: JSON.stringify({ error: error.message })
+            body: JSON.stringify({ 
+                error: error.message,
+                details: 'Gagal mengambil data barang'
+            })
         };
     }
 };
