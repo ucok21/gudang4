@@ -1,0 +1,17 @@
+{
+  "name": "gudang-system",
+  "version": "1.0.0",
+  "description": "Sistem Keluar Masuk Barang Gudang",
+  "main": "index.html",
+  "scripts": {
+    "dev": "netlify dev",
+    "build": "echo \"No build required\""
+  },
+  "dependencies": {
+    "@netlify/blobs": "^6.0.0",
+    "axios": "^1.6.0"
+  },
+  "devDependencies": {
+    "netlify-cli": "^17.0.0"
+  }
+}
